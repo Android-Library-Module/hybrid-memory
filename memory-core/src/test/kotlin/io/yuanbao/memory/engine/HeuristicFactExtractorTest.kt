@@ -62,7 +62,8 @@ class HeuristicFactExtractorTest {
 
     @Test
     fun `SOP 单次提及不落事实_重复两次才升级`() = runBlocking {
-        val sopText = "第一步打开设置，然后再点保存按钮"
+        // 蒸馏器对 SOP 有 text.length > 16 的门槛，这里用一条真实长度的流程句
+        val sopText = "第一步打开设置页面，然后再点右上角的保存按钮"
         val once = extractor.extract(listOf(turn(0, sopText)), scope)
         assertEquals("单次 SOP 不应落事实", 0, once.facts.size)
 
