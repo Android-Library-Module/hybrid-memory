@@ -63,7 +63,10 @@ data class CompactionConfig(
     val initialSalience: Double = 0.60,
     /** 重复提及 / 更新时的强度增量 */
     val reinforcement: Double = 0.18,
-    /** 显式 cue（"记住/默认"）或重复 >=2 次才落 L2/L3，对应 GA「无执行，无记忆」 */
+    /**
+     * 验证门：显式 cue（"记住/默认"）或重复 >=2 次才允许低置信度草稿（SOP/PROFILE）升级为 L2/L3。
+     * PREFERENCE / CONSTRAINT / DECISION 属于用户主动陈述，置信度 0.80 = 自证线，一次即落库。
+     */
     val requireValidation: Boolean = true,
     /** 同类型事实的 Jaccard 相似度阈值，超过则复用旧 key，避免近义重复 */
     val statementSimilarityThreshold: Double = 0.82,

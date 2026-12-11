@@ -54,6 +54,13 @@ internal class HeuristicFactExtractor(
             "^(你好|您好|hi|hello|hey|在吗|谢谢|thanks|ok|好的|嗯|收到)[\\s!！。,.，~?？]*$",
             RegexOption.IGNORE_CASE
         )
+        /**
+         * 自证置信度线：PREFERENCE / CONSTRAINT / DECISION 的默认置信度就是 0.80，
+         * 这类「用户主动陈述」的偏好一次即有效；SOP(0.78) 与 PROFILE(0.75) 低于此线，
+         * 必须带显式 cue（记住/默认/always…）或同 key 重复 >= 2 次才升级。
+         * 注意：写 `>= 0.8` 会让 requireValidation 对所有 kind 失效，改动此处务必同步测试。
+         */
+        private const val SELF_VALIDATING_CONFIDENCE = 0.80
         private const val MAX_STATEMENT = 160
         private const val MAX_SUMMARY = 420
     }
@@ -94,7 +101,7 @@ internal class HeuristicFactExtractor(
         val counts = drafts.groupingBy { it.key }.eachCount()
         val validated = drafts.filter { d ->
             d.confidence >= config.factConfidenceFloor &&
-                (!config.requireValidation || d.explicit || d.confidence >= 0.8 ||
+                (!config.requireValidation || d.explicit || d.confidence >= SELF_VALIDATING_CONFIDENCE ||
                     (counts[d.key] ?: 0) >= 2)
         }
 

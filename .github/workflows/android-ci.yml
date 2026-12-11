@@ -52,6 +52,9 @@ jobs:
                  :memory-core:assembleRelease :memory-adk:assembleRelease \
                  --stacktrace --no-daemon
 
+      - name: Unit tests (JVM)
+        run: gradle :memory-core:testDebugUnitTest --stacktrace --no-daemon
+
       - name: Lint
         run: gradle :memory-core:lintDebug :memory-adk:lintDebug --stacktrace --no-daemon
 
@@ -63,6 +66,7 @@ jobs:
           path: |
             memory-core/build/outputs/aar/*.aar
             memory-adk/build/outputs/aar/*.aar
+            memory-core/build/reports/tests/**
           if-no-files-found: warn
 
       - name: Upload build reports

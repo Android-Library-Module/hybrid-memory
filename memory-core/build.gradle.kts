@@ -44,4 +44,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.guava)
+
+    // 纯 JVM 单元测试（不依赖 Android 运行时）：衰减曲线 / 打包器 / 蒸馏器 / 转义。
+    testImplementation(libs.junit)
 }

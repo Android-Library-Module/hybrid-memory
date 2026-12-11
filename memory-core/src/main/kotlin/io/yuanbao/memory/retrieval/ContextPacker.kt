@@ -19,18 +19,22 @@ internal class ContextPacker {
         append(digest.ifBlank { "L1 INDEX · (empty)" })
     }
 
-    /** L1：只列 key 与强度，不列正文。 */
+    /** L1：只列 key 与强度，不列正文。header 的条数必须与实际列出的条数一致。 */
     fun indexDigest(facts: List<Fact>, maxChars: Int): String {
         if (facts.isEmpty()) return "L1 INDEX · (empty)"
-        val header = "L1 INDEX · ${facts.size} on-demand entries (never full history):\n"
+        val lines = ArrayList<String>()
+        var used = 0
+        for (f in facts) {
+            val mark = if (f.kind == FactKind.SKILL) "*" else ""
+            val line = "- " + f.key + mark + " [" + f.kind.name + "] σ=" + "%.2f".format(f.salience)
+            if (used + line.length + 1 > maxChars) break
+            lines += line
+            used += line.length + 1
+        }
+        if (lines.isEmpty()) return "L1 INDEX · (empty)"
         return buildString {
-            append(header)
-            for (f in facts) {
-                val mark = if (f.kind == FactKind.SKILL) "*" else ""
-                val line = "- ${f.key}$mark [${f.kind.name}] σ=${"%.2f".format(f.salience)}"
-                if (length + line.length + 1 > maxChars) break
-                appendLine(line)
-            }
+            appendLine("L1 INDEX · " + lines.size + " on-demand entries (never full history):")
+            lines.forEach { appendLine(it) }
         }
     }
 
@@ -58,18 +62,20 @@ internal class ContextPacker {
 
     fun packOnDemand(hits: List<RecallHit>, budgetTokens: Int): String {
         if (hits.isEmpty() || budgetTokens <= 0) return ""
-        val header = "[MEMORY · L2/L3 on-demand, ${hits.size} hits]\n"
         val footer = "[/MEMORY]"
-        var used = TokenEstimator.estimate(header + footer)
+        // header 先按占位算一份，最终用实际收集到的条数重建，避免「说 8 条只给 3 条」。
+        val headerReserve = TokenEstimator.estimate("\n[MEMORY · L2/L3 on-demand, 8 hits]\n" + footer)
+        var used = headerReserve
         val lines = ArrayList<String>()
         for (h in hits) {
-            val line = "- ${h.render()} «${h.source.name}»"
+            val line = "- " + h.render() + " «" + h.source.name + "»"
             val cost = TokenEstimator.estimate(line) + 1
             if (used + cost > budgetTokens) break
             used += cost
             lines += line
         }
         if (lines.isEmpty()) return ""
+        val header = "[MEMORY · L2/L3 on-demand, " + lines.size + " hits]\n"
         return buildString {
             append(header)
             lines.forEach { appendLine(it) }
