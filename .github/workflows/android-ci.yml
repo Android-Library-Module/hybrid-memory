@@ -1,0 +1,76 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (debug + release) & Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: false
+
+      - name: Show toolchain versions
+        run: |
+          java -version
+          gradle --version
+
+      - name: Compile debug + release AAR
+        run: |
+          gradle :memory-core:assembleDebug :memory-adk:assembleDebug \
+                 :memory-core:assembleRelease :memory-adk:assembleRelease \
+                 --stacktrace --no-daemon
+
+      - name: Lint
+        run: gradle :memory-core:lintDebug :memory-adk:lintDebug --stacktrace --no-daemon
+
+      - name: Upload AAR artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-memory-aar
+          path: |
+            memory-core/build/outputs/aar/*.aar
+            memory-adk/build/outputs/aar/*.aar
+          if-no-files-found: warn
+
+      - name: Upload build reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            **/build/reports/**
+            **/build/outputs/logs/**
+          if-no-files-found: ignore
