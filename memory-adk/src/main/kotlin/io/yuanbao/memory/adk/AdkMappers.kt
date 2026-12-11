@@ -71,16 +71,18 @@ internal fun Session.toInteractions(): List<Interaction> {
     val scope = MemoryScope(appName(), userId())
     val now = System.currentTimeMillis()
     return events.filterIsInstance<Event>().mapNotNull { e ->
-        val text = e.content().orElse(null)?.text()?.trim().orEmpty()
+        val text = e.flattenText()
         if (text.isBlank()) return@mapNotNull null
         val author = e.author()?.lowercase().orEmpty()
+        val toolEvent = e.carriesToolExecution()
         Interaction(
             id = "adk_" + e.id(),
             scope = scope,
             sessionId = id(),
-            role = when (author) {
-                "user" -> Role.USER
-                "system" -> Role.SYSTEM
+            role = when {
+                toolEvent -> Role.TOOL
+                author == "user" -> Role.USER
+                author == "system" -> Role.SYSTEM
                 else -> Role.AGENT
             },
             text = text,

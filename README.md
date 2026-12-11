@@ -322,8 +322,12 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 2. `lintDebug`（两个模块）
 3. 上传 AAR 与失败时的构建报告
 
-2026-12-11 首次全绿（[run 48794005007](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48794005007)），
+2026-12-11 全绿（最近一次 [run 48827204644](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48827204644)），
 工作流同时跑在每次 `push` / `pull_request` 到 `main` 上。
+
+**单测**：`memory-core/src/test` 下 4 个测试类共 **26 个用例**（衰减曲线、打包预算/条数、蒸馏验证门、LIKE 转义与
+namespace 隔离），CI 里跑 `:memory-core:testDebugUnitTest`。二轮审计的 3 个真问题与 7 条疑点见
+[`docs/AUDIT_2.md`](docs/AUDIT_2.md)。
 
 > 编译期踩过的三个真问题已修：`forgetAll` 因 `synchronized` 返回 `ArrayDeque` 而不是 `Unit`、
 > `SlidingWindow.hydrate` 在表达式体里用非局部 `return`、`Set.takeLast` 不存在（需 `toList()`）；

@@ -29,11 +29,13 @@ fun Session.toTrajectory(
     val evidence = toolEvidenceIds.toHashSet()
     val events = events() as List<*>
     val steps = events.filterIsInstance<Event>().mapNotNull { e ->
-        val text = e.content().orElse(null)?.text()?.trim().orEmpty()
+        val text = e.flattenText()
         if (text.isBlank()) return@mapNotNull null
         val interactionId = "adk_" + e.id()
         val author = e.author()?.lowercase().orEmpty()
-        val isEvidence = interactionId in evidence
+        // 宿主显式给的证据 id 优先；否则以「事件本身携带 functionResponse」作为执行证据。
+        val toolEvent = e.carriesToolExecution()
+        val isEvidence = interactionId in evidence || toolEvent
         TrajectoryStep(
             interactionId = interactionId,
             role = when {
@@ -43,7 +45,7 @@ fun Session.toTrajectory(
                 else -> Role.AGENT
             },
             text = text,
-            toolName = if (isEvidence) author else null,
+            toolName = if (isEvidence) author.ifBlank { "tool" } else null,
             succeeded = if (isEvidence) true else null,
             metadata = mapOf("adk_event_id" to e.id(), "author" to author)
         )
