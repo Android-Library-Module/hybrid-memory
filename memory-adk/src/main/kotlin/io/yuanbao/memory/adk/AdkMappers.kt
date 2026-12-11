@@ -42,6 +42,42 @@ internal fun rxCompletable(block: suspend () -> Unit): Completable =
     rxSingle { block(); Unit }.ignoreElement()
 
 /**
+ * 把 ADK 的 Content 拍平成可入库文本。
+ *
+ * 只取 Part.text() 会让 functionCall / functionResponse 事件整条被丢掉：
+ * L4 里看不到工具步骤，学习管线的验证门也就永远拿不到「执行证据」。
+ * 这里给工具调用/结果合成一行可回放的文本，调用方据此把角色标成 TOOL。
+ */
+internal fun Event.flattenText(maxChars: Int = 400): String {
+    val content = content().orElse(null) ?: return ""
+    val pieces = content.parts().orElse(emptyList()).mapNotNull { part ->
+        val raw = part.text()?.trim()
+        if (!raw.isNullOrBlank()) {
+            raw
+        } else {
+            val call = part.functionCall().orElse(null)
+            val response = part.functionResponse().orElse(null)
+            when {
+                call != null -> "tool_call:" + call.name().orElse("?") +
+                    " args=" + call.args().orElse(emptyMap()).toString().take(maxChars)
+                response != null -> "tool_result:" + response.name().orElse("?") +
+                    " -> " + response.response().orElse(emptyMap()).toString().take(maxChars)
+                else -> null
+            }
+        }
+    }
+    return pieces.joinToString("\n").trim()
+}
+
+/** 该事件是否携带工具执行（functionCall / functionResponse）。 */
+internal fun Event.carriesToolExecution(): Boolean {
+    val content = content().orElse(null) ?: return false
+    return content.parts().orElse(emptyList()).any {
+        it.functionCall().isPresent || it.functionResponse().isPresent
+    }
+}
+
+/**
  * ADK 事件时间单位归一化网关。
  * Java / Kotlin ADK 的 Event.timestamp 默认取自 epoch millis；Python 侧序列化常用秒。
  * 量级判定避免把秒当毫秒（会让衰减与 TTL 偏移 1000 倍）。
