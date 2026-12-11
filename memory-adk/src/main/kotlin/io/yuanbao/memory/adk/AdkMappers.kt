@@ -23,7 +23,7 @@ import java.time.Instant
  * 用 Single.create + 协程异步发射，不用 runBlocking 占住订阅线程，
  * 也不假设 Runner 一定在 IO 线程订阅。
  */
-internal fun <T> rxSingle(block: suspend () -> T): Single<T> = Single.create<T> { emitter ->
+internal fun <T : Any> rxSingle(block: suspend () -> T): Single<T> = Single.create<T> { emitter ->
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val job = scope.launch {
         try {
