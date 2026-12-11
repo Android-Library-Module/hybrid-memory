@@ -322,7 +322,7 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 2. `lintDebug`（两个模块）
 3. 上传 AAR 与失败时的构建报告
 
-2026-12-11 全绿（最近一次 [run 48827204644](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48827204644)），
+2026-12-11 全绿（最近一次 [run 48828292010](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48828292010)），
 工作流同时跑在每次 `push` / `pull_request` 到 `main` 上。
 
 **单测**：`memory-core/src/test` 下 4 个测试类共 **26 个用例**（衰减曲线、打包预算/条数、蒸馏验证门、LIKE 转义与
