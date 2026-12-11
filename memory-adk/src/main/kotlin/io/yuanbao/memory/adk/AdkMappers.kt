@@ -51,7 +51,7 @@ internal fun rxCompletable(block: suspend () -> Unit): Completable =
 internal fun Event.flattenText(maxChars: Int = 400): String {
     val content = content().orElse(null) ?: return ""
     val pieces = content.parts().orElse(emptyList()).mapNotNull { part ->
-        val raw = part.text()?.trim()
+        val raw = part.text().orElse(null)?.trim()
         if (!raw.isNullOrBlank()) {
             raw
         } else {
