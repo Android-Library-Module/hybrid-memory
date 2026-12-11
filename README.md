@@ -1,5 +1,7 @@
 # hybrid-memory · 端侧 Agent 混合分层记忆库
 
+[![Android CI](https://github.com/Android-Library-Module/hybrid-memory/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Android-Library-Module/hybrid-memory/actions/workflows/android-ci.yml)
+
 一个纯端侧、离线、即插即用的 Android 库模块。它解决那个张力：**设备存储有限，但用户期望 Agent 记住长期偏好和历史交互**——既不退化成 FIFO 短期记忆，也不把记忆托管给云端。
 
 设计上借鉴 GenericAgent（GA）的分层按需记忆：**Keep a small index, recall relevant facts and procedures on demand**。默认只有 L0 元规则 + L1 小索引常驻上下文；L2 事实、L3 SOP/SKILL、L4 归档都按需召回，绝不把完整历史塞进 prompt。
@@ -285,7 +287,7 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 
 完整逐条对照见 **`docs/API_CONTRACT.md`**。要点：
 
-- `gradle.properties` 里 `HYBRID_MEMORY_ADK_VERSION`（默认 `1.6.0`）/ `HYBRID_MEMORY_GENAI_VERSION` 改成你项目的版本。契约按「两方法 `BaseMemoryService`」写，兼容 0.1.x 与 1.x；**若你的 1.x 新增了 abstract 方法，在 `AdkHybridMemoryService` 补实现即可**。编译前跑 `scripts/verify-adk-contract.sh`。
+- `gradle.properties` 里 `HYBRID_MEMORY_ADK_VERSION`（默认 `1.4.0`；Maven Central 上 `com.google.adk:google-adk` 目前最新就是 1.4.0，`1.6.0` 不存在）/ `HYBRID_MEMORY_GENAI_VERSION` 改成你项目的版本。契约按「两方法 `BaseMemoryService`」写，兼容 0.1.x 与 1.x；**若你的 1.x 新增了 abstract 方法，在 `AdkHybridMemoryService` 补实现即可**。编译前跑 `scripts/verify-adk-contract.sh`。
 - `LocalStorage.SearchContext.Builder(Context, String)` 已由一手文档确认是唯一构造器。
 - `EmbeddingVector(float[], String)` 已确认；若你版本改成 `List<Float>`，只改 `AppSearchIndex.upsertFacts / semanticSearch` 两处。
 - `setPropertyEmbedding` / `EmbeddingPropertyConfig` 的实验性 opt-in 已用 Gradle 参数放行；若注解全名不同，只改 `memory-core/build.gradle.kts` 一行。
@@ -302,6 +304,30 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 - WorkManager 空闲/充电自动压缩（避免引入额外依赖，暴露 `compactNow` / `consolidateNow` 由宿主调度）。
 - 端侧 LLM 摘要器 / 蒸馏器默认实现（默认规则版，LLM 版作为可插拔扩展）。
 - 跨设备同步、多模态记忆、加密数据库、ADK 新版本 `add_events_to_memory` / `add_memory` 的接口默认方法适配。
+
+---
+
+## 13. 构建与 CI 验证
+
+```bash
+# 本地（需 JDK 17 + Android SDK 35）
+./gradlew :memory-core:assembleDebug :memory-adk:assembleDebug
+./gradlew :memory-core:lintDebug :memory-adk:lintDebug
+```
+
+仓库自带 `.github/workflows/android-ci.yml`：GitHub Actions 上 `ubuntu-latest` + Temurin JDK 17 + Android SDK
+`platforms;android-35` / `build-tools;35.0.0` + Gradle 8.11.1，执行
+
+1. `assembleDebug` / `assembleRelease`（两个模块共 4 个 AAR）
+2. `lintDebug`（两个模块）
+3. 上传 AAR 与失败时的构建报告
+
+2026-12-11 首次全绿（[run 48794005007](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48794005007)），
+工作流同时跑在每次 `push` / `pull_request` 到 `main` 上。
+
+> 编译期踩过的三个真问题已修：`forgetAll` 因 `synchronized` 返回 `ArrayDeque` 而不是 `Unit`、
+> `SlidingWindow.hydrate` 在表达式体里用非局部 `return`、`Set.takeLast` 不存在（需 `toList()`）；
+> ADK 适配层另有一处 `Single.create` 的 `T : Any` 上界。
 
 ---
 
