@@ -191,7 +191,7 @@ internal class LearningEngine(
                 scope = ns,
                 successCount = (old?.successCount ?: 0) + if (success) 1 else 0,
                 failureCount = (old?.failureCount ?: 0) + if (!success) 1 else 0,
-                sessionIdsCsv = sessions.takeLast(32).joinToString(","),
+                sessionIdsCsv = sessions.toList().takeLast(32).joinToString(","),
                 lastUsedAtMillis = now,
                 stage = old?.stage ?: SkillStage.CANDIDATE.name
             )

@@ -23,13 +23,15 @@ internal class SlidingWindow(private val config: MemoryConfig) {
     }
 
     /** Room 返回的是「最新在前」，这里反转后再按时间顺序灌入窗口。 */
-    fun hydrate(scope: MemoryScope, recentNewestFirst: List<Interaction>) = synchronized(lock) {
-        val key = scope.namespace
-        if (hydrated.contains(key)) return
-        hydrated.add(key)
-        val deque = buffers.getOrPut(key) { ArrayDeque() }
-        recentNewestFirst.asReversed().forEach { deque.addLast(it) }
-        evictOverBudget(deque)
+    fun hydrate(scope: MemoryScope, recentNewestFirst: List<Interaction>) {
+        synchronized(lock) {
+            val key = scope.namespace
+            if (hydrated.contains(key)) return@synchronized
+            hydrated.add(key)
+            val deque = buffers.getOrPut(key) { ArrayDeque() }
+            recentNewestFirst.asReversed().forEach { deque.addLast(it) }
+            evictOverBudget(deque)
+        }
     }
 
     private fun evictOverBudget(deque: ArrayDeque<Interaction>): List<Interaction> {
@@ -52,8 +54,10 @@ internal class SlidingWindow(private val config: MemoryConfig) {
 
     fun isHydrated(scope: MemoryScope): Boolean = synchronized(lock) { hydrated.contains(scope.namespace) }
 
-    fun clear(scope: MemoryScope) = synchronized(lock) {
-        buffers.remove(scope.namespace)
-        hydrated.remove(scope.namespace)
+    fun clear(scope: MemoryScope) {
+        synchronized(lock) {
+            buffers.remove(scope.namespace)
+            hydrated.remove(scope.namespace)
+        }
     }
 }
