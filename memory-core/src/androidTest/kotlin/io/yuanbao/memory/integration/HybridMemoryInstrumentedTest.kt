@@ -266,4 +266,26 @@ class HybridMemoryInstrumentedTest {
             assertTrue("纠正应归零", corrected.salienceAfter == 0.0)
         }
     }
+
+    @Test
+    fun statsExposePendingTokensAndIndexDrift() {
+        runBlocking {
+            memory.record(turn(0, "普通问答：今天天气怎么样，适合出门吗"))
+            val before = memory.stats(scope)
+            assertEquals("未压缩交互应被计入", 1, before.uncompactedInteractions)
+            assertTrue("pendingTokens 应为正，实际 ${before.pendingTokens}", before.pendingTokens > 0)
+            assertFalse("未超硬上限", before.factLimitExceeded)
+            assertFalse("正常路径不应降级 schema", before.semanticDegraded)
+
+            memory.record(turn(1, "请记住我喜欢深色模式"))
+            memory.compactNow(scope, force = true)
+
+            val after = memory.stats(scope)
+            assertEquals("压缩后 pending 应为 0", 0, after.uncompactedInteractions)
+            assertTrue("应至少落一条事实", after.facts >= 1)
+            val docs = after.indexDocumentCount
+            assertTrue("索引文档数应可查询（null 说明查询失败）", docs != null)
+            assertEquals("索引文档数应与事实数一致（漂移=漏写/漏删）", after.facts, docs)
+        }
+    }
 }

@@ -165,7 +165,15 @@ data class MemoryStats(
     val episodes: Int,
     val lastCompactionMillis: Long?,
     val indexDigestChars: Int,
-    val semanticIndexAvailable: Boolean
+    val semanticIndexAvailable: Boolean,
+    /** 未压缩交互的 token 估算：宿主可据此决定何时 force compact，而不是盲目按条数 */
+    val pendingTokens: Int = 0,
+    /** AppSearch 该 scope 的文档数；null = 查询失败。与 facts 比较可发现「Room 有、索引没有」的漂移 */
+    val indexDocumentCount: Int? = null,
+    /** schema 已降级为纯文本（语义能力不可用），语义召回会退化为词法 */
+    val semanticDegraded: Boolean = false,
+    /** 事实数超过 maxFactsPerUser：受保护的 CONSTRAINT/SKILL 不参与淘汰，硬上限只能尽力而为 */
+    val factLimitExceeded: Boolean = false
 )
 
 /** 粗略 token 估算：中文约 1 字 1 token，英文约 4 字符 1 token，取保守值。 */

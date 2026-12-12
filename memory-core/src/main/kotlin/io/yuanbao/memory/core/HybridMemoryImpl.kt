@@ -223,14 +223,21 @@ internal class HybridMemoryImpl(
         withContext(Dispatchers.IO) {
             val ns = scope.namespace
             val meta = db.metaDao().get(ns)
+            val pending = db.interactionDao().pendingStats(ns)
+            val factCount = db.factDao().count(ns)
             MemoryStats(
                 rawInteractions = db.interactionDao().count(ns),
-                uncompactedInteractions = db.interactionDao().uncompactedCount(ns),
-                facts = db.factDao().count(ns),
+                uncompactedInteractions = pending.pendingCount,
+                facts = factCount,
                 episodes = db.episodeDao().count(ns),
                 lastCompactionMillis = meta?.lastCompactionMillis,
                 indexDigestChars = meta?.indexDigest?.length ?: 0,
-                semanticIndexAvailable = runCatching { index.semanticAvailable() }.getOrDefault(false)
+                semanticIndexAvailable = runCatching { index.semanticAvailable() }.getOrDefault(false),
+                pendingTokens = pending.pendingTokens,
+                // 查不到就返回 null，不要把「索引挂了」伪装成 0。
+                indexDocumentCount = runCatching { index.documentCount(ns) }.getOrNull(),
+                semanticDegraded = index.semanticDegraded,
+                factLimitExceeded = factCount > config.maxFactsPerUser
             )
         }
 

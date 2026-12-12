@@ -342,6 +342,10 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 **单测**：`memory-core/src/test` 下 4 个测试类（衰减曲线、打包预算/条数/丢弃顺序、蒸馏验证门、LIKE 转义与
 namespace 隔离），CI 里跑 `:memory-core:testDebugUnitTest`。
 
+**可观测性**：`stats()` 除了原有计数，还给出 `pendingTokens`（决定何时 force compact）、
+`indexDocumentCount`（与 `facts` 比对可发现 AppSearch 漏写/漏删的漂移，查询失败返回 null 而不是 0）、
+`semanticDegraded`（schema 已降级纯文本）、`factLimitExceeded`（受保护事实导致硬上限压不住）。
+
 **召回三段式**：`packedContext = 工作记忆 + L4 摘要 + 按需事实`，预算不足时按此顺序丢弃；
 索引若因 schema 演进被 `forceOverride` 重建，下一次 recall 会用 Room 事实全量回灌。二轮审计的 3 个真问题与 7 条疑点见
 [`docs/AUDIT_2.md`](docs/AUDIT_2.md)。

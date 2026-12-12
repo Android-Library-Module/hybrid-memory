@@ -140,6 +140,35 @@ internal class AppSearchIndex(
         true
     }.getOrDefault(false)
 
+    /** schema 是否已降级为纯文本（语义能力不可用）。 */
+    val semanticDegraded: Boolean get() = semanticDisabled
+
+    /**
+     * 索引里该 namespace 的文档数。用于发现 Room 与索引的漂移：
+     * 两者长期不等，说明 put/remove 链路有问题（例如 schema 被重建但没回灌）。
+     */
+    suspend fun documentCount(namespace: String, pageSize: Int = 200, cap: Int = 5000): Int {
+        val s = open()
+        val spec = SearchSpec.Builder()
+            .addFilterSchemas(SCHEMA_FACT)
+            .addFilterNamespaces(namespace)
+            .setResultCountPerPage(pageSize)
+            .build()
+        val results: SearchResults = s.search("", spec)
+        return try {
+            var total = 0
+            while (total < cap) {
+                val page = results.getNextPageAsync().await()
+                if (page.isEmpty()) break
+                total += page.size
+                if (page.size < pageSize) break
+            }
+            total
+        } finally {
+            runCatching { results.close() }
+        }
+    }
+
     /** 索引被 forceOverride 清空后，按 Room 事实表全量回灌一次。 */
     suspend fun rebuild(facts: List<Fact>) {
         if (!requiresRebuild) return
