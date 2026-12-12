@@ -82,14 +82,22 @@ class HeuristicFactExtractorTest {
     }
 
     @Test
-    fun `强结构词让短流程句也能成为 SOP`() = runBlocking {
-        // 9 字，旧规则（>16）会漏掉；含「第一步」应命中 8 字门槛
-        val short = extractor.extract(listOf(turn(0, "第一步打开设置页面")), scope)
-        assertEquals(1, short.facts.size)
-        assertEquals(FactKind.SOP, short.facts[0].kind)
+    fun `强结构词让短流程句在重复后成为 SOP`() = runBlocking {
+        // 9 字，旧门槛（>16）连分类都不会进；新门槛（强结构词 8 字）能分类，
+        // 但仍受验证门约束：单次不落库，重复两次才升级。
+        val once = extractor.extract(listOf(turn(0, "第一步打开设置页面")), scope)
+        assertEquals("单次仍应在验证门被拦住", 0, once.facts.size)
 
-        // 8 字且只有弱连接词「先…再」：仍需 16 字，不落事实
-        val weak = extractor.extract(listOf(turn(0, "先点保存再退出")), scope)
+        val twice = extractor.extract(
+            listOf(turn(0, "第一步打开设置页面"), turn(1, "第一步打开设置页面")), scope
+        )
+        assertEquals("同文重复落同一 key", 1, twice.facts.map { it.key }.distinct().size)
+        assertEquals(FactKind.SOP, twice.facts.first().kind)
+
+        // 弱连接词「先…再」没有强结构词，8 字仍不够 16 字门槛，重复也不成 SOP
+        val weak = extractor.extract(
+            listOf(turn(0, "先点保存再退出"), turn(1, "先点保存再退出")), scope
+        )
         assertEquals(0, weak.facts.size)
     }
 }
