@@ -63,9 +63,13 @@ class HybridMemoryInstrumentedTest {
     }
 
     @After
-    fun tearDown() = runBlocking {
-        runCatching { memory.forgetAll(scope) }
-        runCatching { memory.close() }
+    fun tearDown() {
+        // 必须是 void：写成 `= runBlocking { ... }` 会把 deleteDatabase 的 Boolean 当返回类型，
+        // JUnit4 直接判 Invalid test class（本轮插桩第一次失败就是这个）。
+        runBlocking {
+            runCatching { memory.forgetAll(scope) }
+            runCatching { memory.close() }
+        }
         context.deleteDatabase(dbName)
     }
 
