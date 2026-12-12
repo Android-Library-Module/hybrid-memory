@@ -330,9 +330,14 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 2026-12-11 全绿（最近一次 [run 48828292010](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48828292010)），
 工作流同时跑在每次 `push` / `pull_request` 到 `main` 上。
 
+**Room schema**：`exportSchema = true`，构建产出 `memory-core/schemas/…/2.json`（7 个实体）并随 CI 产物上传，
+仓库内保留一份作为迁移基线；运行时仍是开发期策略（版本不匹配即重建），发布前必须补 Migration。
+
+**SOP 门槛**：含「步骤 / 第一步 / 流程」这类强结构词的短指令 8 字即可升级；只有「先…再」这种弱连接词才要求 16 字。
+
 **插桩（模拟器）**：`.github/workflows/instrumented.yml`，手动 `workflow_dispatch` 触发，API 34 x86_64 模拟器上跑
-`connectedDebugAndroidTest`，4 个用例覆盖：压缩落库后可召回、L4 摘要进召回、`forgetAll` 清空事实/索引/摘要、
-关库重开后事实仍在（Room 为真源）。最近一次 [run 48921775711](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48921775711) 4/4 通过。
+`connectedDebugAndroidTest`，7 个用例覆盖：压缩落库后可召回、L4 摘要进召回、`forgetAll` 清空事实/索引/摘要、
+关库重开后事实仍在（Room 为真源）、学习管线（SOP→SKILL 跨 session 晋升）、失败轨迹只落失败案例、反馈强化/纠正。最近一次 [run 48921775711](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48921775711) 4/4 通过。
 
 **单测**：`memory-core/src/test` 下 4 个测试类（衰减曲线、打包预算/条数/丢弃顺序、蒸馏验证门、LIKE 转义与
 namespace 隔离），CI 里跑 `:memory-core:testDebugUnitTest`。

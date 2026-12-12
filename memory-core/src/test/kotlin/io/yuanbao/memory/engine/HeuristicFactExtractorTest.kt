@@ -80,4 +80,16 @@ class HeuristicFactExtractorTest {
         assertEquals(0, result.noiseIds.size)
         assertTrue(result.episodeSummary!!.isNotBlank())
     }
+
+    @Test
+    fun `强结构词让短流程句也能成为 SOP`() = runBlocking {
+        // 9 字，旧规则（>16）会漏掉；含「第一步」应命中 8 字门槛
+        val short = extractor.extract(listOf(turn(0, "第一步打开设置页面")), scope)
+        assertEquals(1, short.facts.size)
+        assertEquals(FactKind.SOP, short.facts[0].kind)
+
+        // 8 字且只有弱连接词「先…再」：仍需 16 字，不落事实
+        val weak = extractor.extract(listOf(turn(0, "先点保存再退出")), scope)
+        assertEquals(0, weak.facts.size)
+    }
 }
