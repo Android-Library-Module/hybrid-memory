@@ -41,7 +41,9 @@ class HybridMemoryInstrumentedTest {
         shortTermCapacity = 8,
         databaseName = dbName,
         appSearchDatabaseName = indexName,
-        compaction = CompactionConfig(minInteractions = 1, rawTokenThreshold = 1),
+        // 阈值调高：否则 record 一进来就自动压缩，显式 compactNow 时 pending 已空，
+        // CompactionReport.factsUpserted 会是 0（本轮插桩第二次失败就是这个）。
+        compaction = CompactionConfig(minInteractions = 8, rawTokenThreshold = 100_000),
         retrieval = RetrievalConfig(topK = 5, salientFallbackCount = 0)
     )
 
