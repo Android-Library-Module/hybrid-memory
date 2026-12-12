@@ -76,58 +76,66 @@ class HybridMemoryInstrumentedTest {
     }
 
     @Test
-    fun preferenceIsCompressedAndRecalled() = runBlocking {
-        val text = "请记住我喜欢深色模式，别再问我主题"
-        repeat(2) { memory.record(turn(it, text)) }
+    fun preferenceIsCompressedAndRecalled() {
+        runBlocking {
+            val text = "请记住我喜欢深色模式，别再问我主题"
+            repeat(2) { memory.record(turn(it, text)) }
 
-        val report = memory.compactNow(scope, force = true)
-        assertTrue("压缩应写入事实，实际 ${report.factsUpserted}", report.factsUpserted > 0)
+            val report = memory.compactNow(scope, force = true)
+            assertTrue("压缩应写入事实，实际 ${report.factsUpserted}", report.factsUpserted > 0)
 
-        val bundle = memory.recall("深色模式", scope)
-        assertTrue("召回应有命中", bundle.hits.isNotEmpty())
-        assertTrue("打包上下文应包含命中事实：${bundle.packedContext}", bundle.packedContext.contains("深色模式"))
-        assertTrue("常驻层应有 L1 索引", bundle.alwaysOnContext.contains("L1 INDEX"))
-        assertTrue("token 不得超预算", bundle.usedTokens <= bundle.budgetTokens)
+            val bundle = memory.recall("深色模式", scope)
+            assertTrue("召回应有命中", bundle.hits.isNotEmpty())
+            assertTrue("打包上下文应包含命中事实：${bundle.packedContext}", bundle.packedContext.contains("深色模式"))
+            assertTrue("常驻层应有 L1 索引", bundle.alwaysOnContext.contains("L1 INDEX"))
+            assertTrue("token 不得超预算", bundle.usedTokens <= bundle.budgetTokens)
+        }
     }
 
     @Test
-    fun episodeSummaryReachesRecall() = runBlocking {
-        memory.record(turn(0, "请记住我喜欢深色模式"))
-        memory.record(turn(1, "以后默认用中文回答，别再问语言"))
-        memory.compactNow(scope, force = true)
+    fun episodeSummaryReachesRecall() {
+        runBlocking {
+            memory.record(turn(0, "请记住我喜欢深色模式"))
+            memory.record(turn(1, "以后默认用中文回答，别再问语言"))
+            memory.compactNow(scope, force = true)
 
-        val bundle = memory.recall("", scope)
-        assertTrue("L4 摘要应进入召回结果", bundle.episodes.isNotEmpty())
-        assertTrue("摘要不应为空", bundle.episodes.first().summary.isNotBlank())
+            val bundle = memory.recall("", scope)
+            assertTrue("L4 摘要应进入召回结果", bundle.episodes.isNotEmpty())
+            assertTrue("摘要不应为空", bundle.episodes.first().summary.isNotBlank())
+        }
     }
 
     @Test
-    fun forgetAllClearsFactsIndexAndEpisodes() = runBlocking {
-        memory.record(turn(0, "请记住我喜欢深色模式"))
-        memory.compactNow(scope, force = true)
-        assertTrue(memory.recall("深色模式", scope).hits.isNotEmpty())
+    fun forgetAllClearsFactsIndexAndEpisodes() {
+        runBlocking {
+            memory.record(turn(0, "请记住我喜欢深色模式"))
+            memory.compactNow(scope, force = true)
+            assertTrue(memory.recall("深色模式", scope).hits.isNotEmpty())
 
-        memory.forgetAll(scope)
+            memory.forgetAll(scope)
 
-        val after = memory.recall("深色模式", scope)
-        assertTrue("forgetAll 后不应再有命中", after.hits.isEmpty())
-        assertFalse("打包上下文不应残留事实", after.packedContext.contains("深色模式"))
-        assertTrue("forgetAll 后不应再有摘要", after.episodes.isEmpty())
+            val after = memory.recall("深色模式", scope)
+            assertTrue("forgetAll 后不应再有命中", after.hits.isEmpty())
+            assertFalse("打包上下文不应残留事实", after.packedContext.contains("深色模式"))
+            assertTrue("forgetAll 后不应再有摘要", after.episodes.isEmpty())
+        }
     }
 
     @Test
-    fun factsSurviveReopen() = runBlocking {
-        memory.record(turn(0, "请记住我喜欢深色模式"))
-        memory.compactNow(scope, force = true)
-        memory.close()
+    fun factsSurviveReopen() {
+        runBlocking {
+            memory.record(turn(0, "请记住我喜欢深色模式"))
+            memory.compactNow(scope, force = true)
+            memory.close()
 
-        val reopened = newMemory()
-        try {
-            val bundle = reopened.recall("深色模式", scope)
-            assertTrue("重开后事实仍应可召回", bundle.hits.isNotEmpty())
-            assertTrue(bundle.packedContext.contains("深色模式"))
-        } finally {
-            runCatching { reopened.close() }
+            val reopened = newMemory()
+            try {
+                val bundle = reopened.recall("深色模式", scope)
+                assertTrue("重开后事实仍应可召回", bundle.hits.isNotEmpty())
+                assertTrue(bundle.packedContext.contains("深色模式"))
+            } finally {
+                runCatching { reopened.close() }
+            }
         }
     }
 }
