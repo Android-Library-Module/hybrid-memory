@@ -139,7 +139,9 @@ data class RecallBundle(
     val packedContext: String,
     val budgetTokens: Int,
     val usedTokens: Int,
-    val semanticEnabled: Boolean
+    val semanticEnabled: Boolean,
+    /** L4 Episode 摘要：只在命中/预算允许时注入，正文仍留在 Room。 */
+    val episodes: List<Episode> = emptyList()
 )
 
 data class RecordReceipt(val interactionId: String, val triggeredCompaction: Boolean)

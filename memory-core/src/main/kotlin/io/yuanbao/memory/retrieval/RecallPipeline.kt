@@ -47,6 +47,10 @@ internal class RecallPipeline(
         val ns = scope.namespace
         val budget = (budgetOverride ?: config.retrieval.contextTokenBudget).coerceAtLeast(1)
         val facts = db.factDao().all(ns).map { it.toModel() }
+        // 索引被 forceOverride 重建过时，先用 Room 真源把索引灌回去，避免语义检索永久空转。
+        if (index.requiresRebuild) {
+            runCatching { index.rebuild(facts) }
+        }
         val byId = facts.associateBy { it.id }
         val candidates = LinkedHashMap<String, Candidate>()
 
@@ -134,10 +138,22 @@ internal class RecallPipeline(
         )
         val alwaysOn = packer.alwaysOn(digest)
 
+        // L4 摘要：查得到才注入，查不到不影响主链路。
+        val episodes = runCatching {
+            val safeQuery = escapeLike(query)
+            if (safeQuery.isBlank()) {
+                db.episodeDao().recent(ns, config.retrieval.archiveEpisodeCount)
+            } else {
+                db.episodeDao().searchText(ns, safeQuery, config.retrieval.archiveEpisodeCount)
+            }
+        }.getOrDefault(emptyList()).map { it.toModel() }
+
         val working = packer.packWorking(window.snapshot(scope), budget / 3)
-        val remaining = (budget - TokenEstimator.estimate(working)).coerceAtLeast(budget / 2)
+        val archive = packer.packArchive(episodes, (budget / 4).coerceAtLeast(1))
+        val remaining = (budget - TokenEstimator.estimate(working) - TokenEstimator.estimate(archive))
+            .coerceAtLeast(budget / 2)
         val onDemand = packer.packOnDemand(reinforced, remaining)
-        val packed = packer.combine(working, onDemand, budget)
+        val packed = packer.combine(working, archive, onDemand, budget)
 
         RecallBundle(
             hits = reinforced,
@@ -147,7 +163,8 @@ internal class RecallPipeline(
             packedContext = packed,
             budgetTokens = budget,
             usedTokens = TokenEstimator.estimate(packed),
-            semanticEnabled = semanticEnabled
+            semanticEnabled = semanticEnabled,
+            episodes = episodes
         )
     }
 }

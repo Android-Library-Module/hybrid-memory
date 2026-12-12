@@ -69,6 +69,11 @@ internal class AppSearchIndex(
     @Volatile
     private var semanticDisabled: Boolean = false
 
+    /** schema 被 forceOverride 重建过：调用方先把 Room 事实回灌索引，再清标记。 */
+    @Volatile
+    var requiresRebuild: Boolean = false
+        private set
+
     private suspend fun open(): AppSearchSession = openLock.withLock {
         session?.let { return@withLock it }
         // 已核对：Builder(Context, String databaseName) 是唯一构造器。
@@ -110,20 +115,36 @@ internal class AppSearchIndex(
 
     private suspend fun ensureSchema(s: AppSearchSession) {
         val wantEmbedding = supportsSemantic(s)
-        try {
-            s.setSchemaAsync(
-                SetSchemaRequest.Builder().addSchemas(buildSchema(wantEmbedding)).build()
-            ).await()
-        } catch (e: Exception) {
-            // 不强推 forceOverride：那会删掉与新 schema 不兼容的既有文档。
-            // 先关掉语义能力，再尝试一次纯文本 schema，让词法检索仍可用。
-            semanticDisabled = true
-            runCatching {
-                s.setSchemaAsync(
-                    SetSchemaRequest.Builder().addSchemas(buildSchema(false)).build()
-                ).await()
-            }
+        if (trySetSchema(s, buildSchema(wantEmbedding))) return
+        // 语义 schema 不被接受（老版本 / 缺 feature）：降级纯文本，词法检索仍可用。
+        semanticDisabled = true
+        if (trySetSchema(s, buildSchema(false))) return
+        // 到这里说明旧索引与目标 schema 不兼容（例如首次启用 embedding 属性）。
+        // forceOverride 会清掉旧文档，但 Room 是真源，标记后由上层全量回灌。
+        if (trySetSchema(s, buildSchema(false), force = true)) {
+            requiresRebuild = true
         }
+    }
+
+    private suspend fun trySetSchema(
+        s: AppSearchSession,
+        schema: AppSearchSchema,
+        force: Boolean = false
+    ): Boolean = runCatching {
+        s.setSchemaAsync(
+            SetSchemaRequest.Builder()
+                .addSchemas(schema)
+                .setForceOverride(force)
+                .build()
+        ).await()
+        true
+    }.getOrDefault(false)
+
+    /** 索引被 forceOverride 清空后，按 Room 事实表全量回灌一次。 */
+    suspend fun rebuild(facts: List<Fact>) {
+        if (!requiresRebuild) return
+        if (facts.isNotEmpty()) upsertFacts(facts)
+        requiresRebuild = false
     }
 
     /** 三个 feature 缺一就降级，避免 search() 阶段才抛 INVALID_ARGUMENT。 */

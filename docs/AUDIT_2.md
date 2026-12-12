@@ -48,8 +48,8 @@
 |---|---|---|---|
 | 1 | `RecallPipeline.recall` | 命中强化只写 Room，不更新 AppSearch 文档 score 与 L1 digest 缓存 | 索引分数与常驻摘要会偏旧（压缩时才刷新）；换来「每次召回不重算 embedding」 |
 | 2 | `CompactionEngine.enforceFactLimit` | CONSTRAINT/SKILL 受保护，超额时无法压到 `maxFactsPerUser` | 硬上限是尽力而为，极端场景会超 |
-| 3 | `AppSearchIndex.ensureSchema` | schema 演进（首次启用 embedding 属性）时两次 `setSchemaAsync` 都可能抛错且被 `runCatching` 吞掉 | 语义检索会静默永久降级到词法；需要 `setForceOverride` 或版本化重建索引 |
-| 4 | `RecallPipeline` | 从不召回 `episodes` 摘要（DB 与 `loadEpisode` 都有） | L4 摘要只能手工取，长会话的「结论」进不了上下文 |
+| 3 | ~~`AppSearchIndex.ensureSchema`~~ | ~~schema 演进时两次 `setSchemaAsync` 都失败且被吞掉~~ → **已修**：三级兜底（目标 schema → 纯文本 → `setForceOverride`），并置 `requiresRebuild` 由上层回灌 | 语义检索不再静默永久降级 |
+| 4 | ~~`RecallPipeline`~~ | ~~从不召回 `episodes` 摘要~~ → **已修**：`RecallBundle.episodes` + `packArchive`，预算 1/4、最多 2 条，按 query LIKE 或最近摘要 | 长会话结论可以进上下文 |
 | 5 | `CompactionEngine.findSimilar` | Jaccard ≥0.82 即复用旧 key，不看主语 | 「我讨厌深色模式」可能并进「我喜欢深色模式」这一行，靠 revision 记录 |
 | 6 | `HeuristicFactExtractor` | SOP 门槛 `text.length > 16` | 16 字以内的短流程句永远不会成为 SOP（本次单测第一版就踩到了） |
 | 7 | `Room` 迁移 | `fallbackToDestructiveMigration` + `exportSchema = false` | 升级即清库，README 已注明发布前必须提供 Migration |
@@ -58,3 +58,19 @@
 
 编译、单测、lint 三关在 Actions 上全绿；本轮修掉 3 个真实缺陷（其中 ADK 工具事件丢失会让学习管线整体失效），
 其余 7 条按「需要真机验证 / 属于产品取舍」列在疑点里，没有为了好看去动。
+## 5. 追加修复（同轮）
+
+### 5.1 索引 schema 演进不再静默死亡
+
+`ensureSchema` 改为三段式：目标 schema（带 embedding）→ 纯文本 schema → `setForceOverride(true)`。
+最后一步会清掉与旧 schema 不兼容的文档，所以置 `requiresRebuild`；`RecallPipeline` 在下一次 recall 时
+用 Room 全量事实回灌索引并清标记（Room 始终是真源）。这样「升版本导致语义检索永久降级」的最坏情况
+变成「一次 recall 的额外写入」。
+
+### 5.2 L4 摘要进入召回
+
+`RecallBundle` 新增 `episodes`；`ContextPacker.packArchive` 负责按预算渲染（单条裁到 200 字），
+`combine(working, archive, onDemand, budget)` 的丢弃顺序是 **工作记忆 → 摘要 → 按需事实**，
+保证极端预算下先丢背景、绝不丢命中的事实。`RetrievalConfig.archiveEpisodeCount`（默认 2，0 = 关闭）可调。
+
+新增 3 个单测覆盖：摘要条数与 header 一致、超长摘要截断、超预算丢弃顺序。

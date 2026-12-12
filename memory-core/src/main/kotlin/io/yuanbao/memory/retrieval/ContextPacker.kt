@@ -1,5 +1,6 @@
 package io.yuanbao.memory.retrieval
 
+import io.yuanbao.memory.api.Episode
 import io.yuanbao.memory.api.Fact
 import io.yuanbao.memory.api.FactKind
 import io.yuanbao.memory.api.Interaction
@@ -81,6 +82,43 @@ internal class ContextPacker {
             lines.forEach { appendLine(it) }
             append(footer)
         }
+    }
+
+    /** L4 摘要：只在有预算时注入 1-2 条长会话结论，原文仍留在 Room。 */
+    fun packArchive(episodes: List<Episode>, budgetTokens: Int): String {
+        if (episodes.isEmpty() || budgetTokens <= 0) return ""
+        val footer = "[/ARCHIVE]"
+        val lines = ArrayList<String>()
+        var used = TokenEstimator.estimate("\n[ARCHIVE · L4 summaries]\n" + footer)
+        for (e in episodes) {
+            val body = e.summary.replace(Regex("\\s+"), " ").trim()
+            val line = "- " + body.take(200) + " («" + e.sessionId + "»)"
+            val cost = TokenEstimator.estimate(line) + 1
+            if (used + cost > budgetTokens) break
+            used += cost
+            lines += line
+        }
+        if (lines.isEmpty()) return ""
+        return buildString {
+            append("[ARCHIVE · L4 summaries, " + lines.size + "]\n")
+            lines.forEach { appendLine(it) }
+            append(footer)
+        }
+    }
+
+    fun combine(working: String, archive: String, onDemand: String, budgetTokens: Int): String =
+        combine(listOf(working, archive, onDemand), budgetTokens)
+
+    /** 预算不足时的丢弃顺序：工作记忆 -> L4 摘要 -> 按需事实（最后保命）。 */
+    fun combine(blocks: List<String>, budgetTokens: Int): String {
+        var text = blocks.filter { it.isNotBlank() }.joinToString("\n")
+        if (TokenEstimator.estimate(text) <= budgetTokens) return text
+        for (i in blocks.indices) {
+            if (blocks[i].isBlank() || i == blocks.lastIndex) continue
+            text = blocks.filterIndexed { idx, b -> idx != i && b.isNotBlank() }.joinToString("\n")
+            if (TokenEstimator.estimate(text) <= budgetTokens) return text
+        }
+        return text
     }
 
     fun combine(working: String, onDemand: String, budgetTokens: Int): String {

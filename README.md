@@ -325,8 +325,11 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 2026-12-11 全绿（最近一次 [run 48828292010](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48828292010)），
 工作流同时跑在每次 `push` / `pull_request` 到 `main` 上。
 
-**单测**：`memory-core/src/test` 下 4 个测试类共 **26 个用例**（衰减曲线、打包预算/条数、蒸馏验证门、LIKE 转义与
-namespace 隔离），CI 里跑 `:memory-core:testDebugUnitTest`。二轮审计的 3 个真问题与 7 条疑点见
+**单测**：`memory-core/src/test` 下 4 个测试类（衰减曲线、打包预算/条数/丢弃顺序、蒸馏验证门、LIKE 转义与
+namespace 隔离），CI 里跑 `:memory-core:testDebugUnitTest`。
+
+**召回三段式**：`packedContext = 工作记忆 + L4 摘要 + 按需事实`，预算不足时按此顺序丢弃；
+索引若因 schema 演进被 `forceOverride` 重建，下一次 recall 会用 Room 事实全量回灌。二轮审计的 3 个真问题与 7 条疑点见
 [`docs/AUDIT_2.md`](docs/AUDIT_2.md)。
 
 > 编译期踩过的三个真问题已修：`forgetAll` 因 `synchronized` 返回 `ArrayDeque` 而不是 `Unit`、

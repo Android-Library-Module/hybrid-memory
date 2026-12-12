@@ -1,5 +1,6 @@
 package io.yuanbao.memory.retrieval
 
+import io.yuanbao.memory.api.Episode
 import io.yuanbao.memory.api.Fact
 import io.yuanbao.memory.api.FactKind
 import io.yuanbao.memory.api.Interaction
@@ -102,5 +103,41 @@ class ContextPackerTest {
         val working = "x".repeat(400)
         val onDemand = "[MEMORY]\n- 事实\n[/MEMORY]"
         assertEquals(onDemand, packer.combine(working, onDemand, budgetTokens = 50))
+    }
+
+    private fun episode(i: Int, summary: String = "第 $i 段会话的结论摘要") = Episode(
+        id = "e$i",
+        scope = scope,
+        sessionId = "s$i",
+        summary = summary,
+        createdAtMillis = 0L,
+        interactionIds = emptyList(),
+        factIds = emptyList()
+    )
+
+    @Test
+    fun `L4 摘要按预算注入且条数与 header 一致`() {
+        val packed = packer.packArchive((0 until 3).map { episode(it) }, budgetTokens = 400)
+        val listed = packed.lines().count { it.startsWith("- ") }
+        assertEquals(3, listed)
+        assertTrue(packed.contains("L4 summaries, 3"))
+        assertTrue(packed.contains("s0"))
+        assertEquals("", packer.packArchive(emptyList(), 400))
+        assertEquals("", packer.packArchive(listOf(episode(0)), 0))
+    }
+
+    @Test
+    fun `超长摘要被截断而不是整条丢弃`() {
+        val packed = packer.packArchive(listOf(episode(0, "x".repeat(600))), budgetTokens = 300)
+        assertTrue(packed.isNotBlank())
+        assertTrue("单条摘要应裁到 200 字", packed.length < 300)
+    }
+
+    @Test
+    fun `超预算时先丢工作记忆再丢 L4 摘要`() {
+        val working = "w".repeat(400)
+        val archive = "[ARCHIVE]\n- 摘要\n[/ARCHIVE]"
+        val onDemand = "[MEMORY]\n- 事实\n[/MEMORY]"
+        assertEquals(archive + "\n" + onDemand, packer.combine(working, archive, onDemand, budgetTokens = 120))
     }
 }

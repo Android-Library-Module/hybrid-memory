@@ -88,6 +88,8 @@ data class RetrievalConfig(
     /** L1 小索引最多展示多少条 key */
     val indexFacts: Int = 16,
     val indexDigestMaxChars: Int = 600,
+    /** L4 Episode 摘要按需注入的条数上限（0 = 关闭） */
+    val archiveEpisodeCount: Int = 2,
     val matchWeight: Double = 0.40,
     val salienceWeight: Double = 0.35,
     val recencyWeight: Double = 0.25,
@@ -99,5 +101,6 @@ data class RetrievalConfig(
         require(contextTokenBudget > 0)
         require(semanticThreshold in 0.0..1.0)
         require(salientFallbackCount >= 0)
+        require(archiveEpisodeCount >= 0)
     }
 }
