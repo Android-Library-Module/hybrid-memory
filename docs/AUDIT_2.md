@@ -115,3 +115,19 @@
 
 > 迁移仍是「版本不匹配即重建」。真正的 Migration 需要知道上一版结构；仓库此前没有任何历史 schema，
 > 只能从这一版开始积累基线，下一版才有 `1→2` 可比对。
+
+## 9. 第四轮：可观测性（宿主能判断「记忆是否真的在工作」）
+
+`MemoryStats` 新增 4 个字段，默认值保证旧调用方不受影响：
+
+| 字段 | 含义 | 为什么需要 |
+|---|---|---|
+| `pendingTokens` | 未压缩交互的 token 估算 | 只按条数 trigger 会在长文本场景误判；宿主要能按 token 决定 force compact |
+| `indexDocumentCount` | AppSearch 该 scope 的文档数，**查询失败返回 null** | 与 `facts` 比对即可发现「Room 有、索引没有」的漂移；返回 0 会把故障伪装成正常 |
+| `semanticDegraded` | schema 已降级为纯文本 | 宿主可据此判断语义召回是否还在，而不是默默以为在跑 |
+| `factLimitExceeded` | 事实数 > `maxFactsPerUser` | CONSTRAINT/SKILL 免淘汰，硬上限只是尽力而为，必须能被观测到 |
+
+插桩新增 `statsExposePendingTokensAndIndexDrift`：record 一条未压缩 → `uncompactedInteractions=1`、`pendingTokens>0`；
+compact 后 → pending 归零、`indexDocumentCount == facts`（本轮实测 8/8 通过，说明 put/remove 链路没漂移）。
+
+`documentCount` 用空 query 翻页统计，最多 5000 条；放在 `stats()` 里而不是热路径，宿主按需调用即可。
