@@ -233,7 +233,7 @@ internal class HybridMemoryImpl(
                 lastCompactionMillis = meta?.lastCompactionMillis,
                 indexDigestChars = meta?.indexDigest?.length ?: 0,
                 semanticIndexAvailable = runCatching { index.semanticAvailable() }.getOrDefault(false),
-                pendingTokens = pending.pendingTokens,
+                pendingTokens = pending.pendingTokens.toInt(),
                 // 查不到就返回 null，不要把「索引挂了」伪装成 0。
                 indexDocumentCount = runCatching { index.documentCount(ns) }.getOrNull(),
                 semanticDegraded = index.semanticDegraded,
