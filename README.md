@@ -310,10 +310,15 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 ## 13. 构建与 CI 验证
 
 ```bash
-# 本地（需 JDK 17 + Android SDK 35）
+# 本地（需 JDK 17 + Android SDK 36：appsearch 1.1.0 的 minCompileSdk 就是 36）
 ./gradlew :memory-core:assembleDebug :memory-adk:assembleDebug
+./gradlew :memory-core:testDebugUnitTest
 ./gradlew :memory-core:lintDebug :memory-adk:lintDebug
 ```
+
+> **依赖方注意**：`androidx.appsearch:appsearch:1.1.0` 的 AAR 元数据要求 `minCompileSdk=36`、
+> `minAndroidGradlePluginVersion=8.9.1`。所以本项目用 AGP 8.9.1 / compileSdk 36；任何 App 接入本库也必须同档，
+> 否则 `checkDebugAarMetadata` 会直接失败（这是插桩通道第一轮帮我们发现的，库自己编译是发现不了的）。
 
 仓库自带 `.github/workflows/android-ci.yml`：GitHub Actions 上 `ubuntu-latest` + Temurin JDK 17 + Android SDK
 `platforms;android-36` / `build-tools;36.0.0` + Gradle 8.11.1，执行
@@ -324,6 +329,10 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 
 2026-12-11 全绿（最近一次 [run 48828292010](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48828292010)），
 工作流同时跑在每次 `push` / `pull_request` 到 `main` 上。
+
+**插桩（模拟器）**：`.github/workflows/instrumented.yml`，手动 `workflow_dispatch` 触发，API 34 x86_64 模拟器上跑
+`connectedDebugAndroidTest`，4 个用例覆盖：压缩落库后可召回、L4 摘要进召回、`forgetAll` 清空事实/索引/摘要、
+关库重开后事实仍在（Room 为真源）。最近一次 [run 48921775711](https://github.com/Android-Library-Module/hybrid-memory/actions/runs/48921775711) 4/4 通过。
 
 **单测**：`memory-core/src/test` 下 4 个测试类（衰减曲线、打包预算/条数/丢弃顺序、蒸馏验证门、LIKE 转义与
 namespace 隔离），CI 里跑 `:memory-core:testDebugUnitTest`。

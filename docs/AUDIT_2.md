@@ -74,3 +74,27 @@
 保证极端预算下先丢背景、绝不丢命中的事实。`RetrievalConfig.archiveEpisodeCount`（默认 2，0 = 关闭）可调。
 
 新增 3 个单测覆盖：摘要条数与 header 一致、超长摘要截断、超预算丢弃顺序。
+
+## 6. 插桩验证（模拟器，API 34）
+
+`.github/workflows/instrumented.yml`（仅 `workflow_dispatch`）跑 `:memory-core:connectedDebugAndroidTest`，
+4 个用例在真实 Android 运行时上验证：压缩写入事实并可召回、L4 摘要进入 recall、`forgetAll` 连索引与摘要一起清、
+`close()` 后重开仍能召回（Room 是真源）。结果 4/4 通过。
+
+这条通道的价值在「库自己编译发现不了」的三件事上，全部是它先报出来的：
+
+1. **`appsearch 1.1.0` 的 AAR 元数据要求 `minCompileSdk=36` / AGP ≥ 8.9.1**。作为 library 编译不受检查，
+   但任何宿主 App（androidTest 就是一个 App）一依赖就 `checkDebugAarMetadata` 失败。已升 AGP 8.9.1 + compileSdk 36。
+2. **Maven Central 429**：全新 runner IP 拉 classpath 依赖被限流 → 在 `settings.gradle.kts` 前置 Google 托管的
+   Central 镜像（保留官方源回落），CI 才稳定。
+3. **`@After fun tearDown() = runBlocking { ... }`** 把 `deleteDatabase` 的 `Boolean` 当成了返回类型，
+   JUnit4 判 `Invalid test class`，报错却是「Failed to instantiate test runner class」——错误信息完全不指向真因。
+4. 测试自身的坑：`minInteractions=1` 时 `record()` 一进来就自动压缩，显式 `compactNow(force=true)` 时 pending 已空，
+   `factsUpserted` 恒 0。改阈值到 8 后断言才有意义。
+
+## 7. 当前状态
+
+| 通道 | 触发 | 内容 | 结果 |
+|---|---|---|---|
+| Android CI | push / PR | 4 个 AAR + 29 个 JVM 单测 + lint | 绿 |
+| Instrumented | 手动 | 4 个插桩用例（API 34 模拟器） | 4/4 绿 |
