@@ -138,6 +138,6 @@ class ContextPackerTest {
         val working = "w".repeat(400)
         val archive = "[ARCHIVE]\n- 摘要\n[/ARCHIVE]"
         val onDemand = "[MEMORY]\n- 事实\n[/MEMORY]"
-        assertEquals(archive + "\n" + onDemand, packer.combine(working, archive, onDemand, budgetTokens = 120))
+        assertEquals(archive + "\n" + onDemand, packer.combine(working, archive, onDemand, budgetTokens = 50))
     }
 }
