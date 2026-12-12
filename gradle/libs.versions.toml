@@ -9,6 +9,9 @@ coroutines = "1.10.1"
 guava = "33.4.0-jre"
 rxjava = "3.1.10"
 junit = "4.13.2"
+testRunner = "1.6.2"
+testExtJunit = "1.2.1"
+testCore = "1.6.1"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -23,6 +26,9 @@ kotlinx-coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 rxjava = { module = "io.reactivex.rxjava3:rxjava", version.ref = "rxjava" }
 junit = { module = "junit:junit", version.ref = "junit" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
+androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "testExtJunit" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "testCore" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }

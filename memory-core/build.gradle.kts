@@ -11,6 +11,7 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -47,4 +48,10 @@ dependencies {
 
     // 纯 JVM 单元测试（不依赖 Android 运行时）：衰减曲线 / 打包器 / 蒸馏器 / 转义。
     testImplementation(libs.junit)
+
+    // 插桩测试（真机/模拟器）：验证 AppSearch 索引、压缩落库、召回与 forget 的真实行为。
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.core)
 }
