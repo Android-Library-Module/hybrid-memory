@@ -316,7 +316,7 @@ python3 scripts/logic_check.py .      # 数值/状态断言
 ```
 
 仓库自带 `.github/workflows/android-ci.yml`：GitHub Actions 上 `ubuntu-latest` + Temurin JDK 17 + Android SDK
-`platforms;android-35` / `build-tools;35.0.0` + Gradle 8.11.1，执行
+`platforms;android-36` / `build-tools;36.0.0` + Gradle 8.11.1，执行
 
 1. `assembleDebug` / `assembleRelease`（两个模块共 4 个 AAR）
 2. `lintDebug`（两个模块）
