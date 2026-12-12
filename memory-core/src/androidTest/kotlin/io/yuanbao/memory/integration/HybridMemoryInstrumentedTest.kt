@@ -7,11 +7,19 @@ import io.yuanbao.memory.api.HybridMemory
 import io.yuanbao.memory.api.Interaction
 import io.yuanbao.memory.api.MemoryConfig
 import io.yuanbao.memory.api.MemoryScope
+import io.yuanbao.memory.api.Fact
+import io.yuanbao.memory.api.FactKind
 import io.yuanbao.memory.api.Role
+import io.yuanbao.memory.learning.FeedbackKind
+import io.yuanbao.memory.learning.LearningConfig
+import io.yuanbao.memory.learning.Outcome
+import io.yuanbao.memory.learning.Trajectory
+import io.yuanbao.memory.learning.TrajectoryStep
 import io.yuanbao.memory.api.CompactionConfig
 import io.yuanbao.memory.api.RetrievalConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -44,7 +52,13 @@ class HybridMemoryInstrumentedTest {
         // 阈值调高：否则 record 一进来就自动压缩，显式 compactNow 时 pending 已空，
         // CompactionReport.factsUpserted 会是 0（本轮插桩第二次失败就是这个）。
         compaction = CompactionConfig(minInteractions = 8, rawTokenThreshold = 100_000),
-        retrieval = RetrievalConfig(topK = 5, salientFallbackCount = 0)
+        retrieval = RetrievalConfig(topK = 5, salientFallbackCount = 0),
+        learning = LearningConfig(
+            minSuccessfulTrajectoriesForSop = 1,
+            promotionSuccessCount = 2,
+            minDistinctSessionsForSkill = 2,
+            milestoneEveryNTrajectories = 100
+        )
     )
 
     private fun newMemory(): HybridMemory = HybridMemory.create(context) { config = config() }
@@ -136,6 +150,120 @@ class HybridMemoryInstrumentedTest {
             } finally {
                 runCatching { reopened.close() }
             }
+        }
+    }
+
+    @Test
+    fun learnPromotesSopToSkillAcrossSessions() {
+        runBlocking {
+            val goal = "导出周报"
+            val steps = listOf("打开设置页面", "选择导出格式 CSV", "点击导出并确认")
+            val sopIds = mutableListOf<String>()
+
+            for (round in 1..2) {
+                val sid = "learn_s${round}_$suffix"
+                steps.forEachIndexed { i, text ->
+                    memory.record(
+                        Interaction(
+                            id = "it_${suffix}_l${round}_$i",
+                            scope = scope,
+                            sessionId = sid,
+                            role = Role.AGENT,
+                            text = text,
+                            timestampMillis = System.currentTimeMillis() + i
+                        )
+                    )
+                }
+                val result = memory.learn(
+                    Trajectory(
+                        id = "tr_${suffix}_$round",
+                        scope = scope,
+                        sessionId = sid,
+                        goal = goal,
+                        outcome = Outcome.SUCCESS,
+                        steps = steps.mapIndexed { i, text ->
+                            TrajectoryStep("it_${suffix}_l${round}_$i", Role.AGENT, text, succeeded = true)
+                        },
+                        timestampMillis = System.currentTimeMillis(),
+                        verified = true,
+                        milestone = round == 2
+                    )
+                )
+                assertTrue("第 $round 次应蒸馏出 SOP：${result.reason}", result.factsUpserted.isNotEmpty())
+                sopIds += result.factsUpserted
+                if (round == 2) {
+                    assertTrue("里程碑应晋升 SKILL，实际 ${result.promotedFactIds}", result.promotedFactIds.isNotEmpty())
+                }
+            }
+
+            val sopId = sopIds.first()
+            val sop = memory.loadFact(scope, sopId)
+            assertTrue("SOP 应存在", sop != null)
+            assertTrue("SOP 正文应包含步骤，实际 ${sop!!.statement}", sop.statement.contains("打开设置页面"))
+            assertEquals("跨两个 session 复用后应固化 SKILL", FactKind.SKILL, sop.kind)
+        }
+    }
+
+    @Test
+    fun failedTrajectoryOnlyLeavesFailureCase() {
+        runBlocking {
+            val goal = "上传附件到工单"
+            memory.record(
+                Interaction(
+                    id = "it_${suffix}_f0",
+                    scope = scope,
+                    sessionId = "fail_$suffix",
+                    role = Role.TOOL,
+                    text = "upload_file: 413 payload too large",
+                    timestampMillis = System.currentTimeMillis()
+                )
+            )
+            val result = memory.learn(
+                Trajectory(
+                    id = "tr_${suffix}_fail",
+                    scope = scope,
+                    sessionId = "fail_$suffix",
+                    goal = goal,
+                    outcome = Outcome.FAILURE,
+                    steps = listOf(
+                        TrajectoryStep("it_${suffix}_f0", Role.TOOL, "upload_file: 413 payload too large", succeeded = false)
+                    ),
+                    timestampMillis = System.currentTimeMillis()
+                )
+            )
+            assertTrue("失败轨迹应被接受为失败案例", result.accepted)
+            assertFalse("失败轨迹不得生成 SOP", result.verified)
+            val fact = memory.loadFact(scope, result.factsUpserted.first())
+            assertEquals(FactKind.FAILURE_CASE, fact?.kind)
+            assertTrue("失败案例应写明恢复策略：${fact?.statement}", fact!!.statement.contains("恢复策略"))
+        }
+    }
+
+    @Test
+    fun feedbackMovesSalience() {
+        runBlocking {
+            val fact = Fact(
+                id = "f_${suffix}_fb",
+                scope = scope,
+                key = "preference:theme",
+                statement = "用户偏好深色模式",
+                kind = FactKind.PREFERENCE,
+                confidence = 0.9,
+                salience = 0.5,
+                createdAtMillis = System.currentTimeMillis(),
+                updatedAtMillis = System.currentTimeMillis(),
+                lastAccessedAtMillis = System.currentTimeMillis(),
+                accessCount = 0,
+                evidenceIds = emptyList()
+            )
+            memory.putFact(fact)
+
+            val adopted = memory.feedback(scope, fact.id, FeedbackKind.ADOPTED)
+            assertTrue("采纳应强化，实际 ${adopted.salienceBefore} -> ${adopted.salienceAfter}",
+                adopted.salienceAfter > adopted.salienceBefore)
+
+            val corrected = memory.feedback(scope, fact.id, FeedbackKind.CORRECTED)
+            assertTrue("纠正应归零", corrected.salienceAfter == 0.0)
         }
     }
 }

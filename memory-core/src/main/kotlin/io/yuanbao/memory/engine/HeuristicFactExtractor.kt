@@ -42,6 +42,11 @@ internal class HeuristicFactExtractor(
             "不再是|不再|改成|改为|别再|no longer|instead of|changed to",
             RegexOption.IGNORE_CASE
         )
+        /** 强结构词：出现即视为流程指令，短句也算 SOP。 */
+        private val SOP_STRONG = Regex(
+            "步骤|流程|第一步|workflow|procedure|SOP",
+            RegexOption.IGNORE_CASE
+        )
         private val SOP = Regex(
             "先.+再|步骤|流程|第一步|首先.+然后|first.+then|workflow|procedure|SOP",
             RegexOption.IGNORE_CASE
@@ -113,7 +118,10 @@ internal class HeuristicFactExtractor(
     }
 
     private fun classify(text: String): FactKind? = when {
-        SOP.containsMatchIn(text) && text.length > 16 -> FactKind.SOP
+        // 强结构词（「步骤 / 第一步 / 流程」）8 字即可；只有弱连接词（「先…再」）才要求 16 字，
+        // 否则「第一步打开设置」这种真实短指令永远进不了 L3。
+        SOP.containsMatchIn(text) &&
+            text.length > if (SOP_STRONG.containsMatchIn(text)) 8 else 16 -> FactKind.SOP
         NEGATE.containsMatchIn(text) -> FactKind.CONSTRAINT
         PREFERENCE.containsMatchIn(text) -> FactKind.PREFERENCE
         DECISION.containsMatchIn(text) -> FactKind.DECISION

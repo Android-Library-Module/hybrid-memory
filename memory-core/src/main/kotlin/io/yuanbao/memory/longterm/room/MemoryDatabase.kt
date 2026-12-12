@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         FeedbackEntity::class
     ],
     version = MEMORY_SCHEMA_VERSION,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class MemoryDatabase : RoomDatabase() {
     abstract fun interactionDao(): InteractionDao
@@ -30,8 +30,8 @@ abstract class MemoryDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context, name: String): MemoryDatabase =
             Room.databaseBuilder(context.applicationContext, MemoryDatabase::class.java, name)
-                // v1 -> v2 新增学习管线表。开发期允许重建；
-                // 正式发布请改为 exportSchema = true 并提供 Migration。
+                // schema 已导出（memory-core/schemas），CI 会把生成的 1.json 作为产物上传；
+                // 仍然是开发期策略：降级/升级不匹配时重建。正式发布前必须补 Migration 并去掉这行。
                 .fallbackToDestructiveMigration()
                 .build()
     }

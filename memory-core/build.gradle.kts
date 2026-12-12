@@ -55,3 +55,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.core)
 }
+
+// Room schema 导出：迁移基线必须可审计，不能只躺在某个人的机器上。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}

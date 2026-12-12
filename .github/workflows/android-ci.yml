@@ -67,6 +67,7 @@ jobs:
             memory-core/build/outputs/aar/*.aar
             memory-adk/build/outputs/aar/*.aar
             memory-core/build/reports/tests/**
+            memory-core/schemas/**
           if-no-files-found: warn
 
       - name: Upload build reports
