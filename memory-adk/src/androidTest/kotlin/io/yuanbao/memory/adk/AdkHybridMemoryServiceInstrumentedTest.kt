@@ -17,6 +17,7 @@ import io.yuanbao.memory.api.MemoryConfig
 import io.yuanbao.memory.api.MemoryScope
 import io.yuanbao.memory.api.RetrievalConfig
 import io.yuanbao.memory.api.Role
+import io.yuanbao.memory.learning.LearningConfig
 import io.yuanbao.memory.learning.Outcome
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,7 +52,10 @@ class AdkHybridMemoryServiceInstrumentedTest {
         databaseName = dbName,
         appSearchDatabaseName = indexName,
         compaction = CompactionConfig(minInteractions = 2, rawTokenThreshold = 100_000),
-        retrieval = RetrievalConfig(topK = 5, salientFallbackCount = 0)
+        retrieval = RetrievalConfig(topK = 5, salientFallbackCount = 0),
+        // 默认要 2 次成功轨迹才蒸馏 SOP；这个用例只跑 1 次，显式降到 1（否则断言会看到
+        // "need 2 successful trajectories, have 1"——本轮 CI 就是这么打回的）。
+        learning = LearningConfig(minSuccessfulTrajectoriesForSop = 1)
     )
 
     @Before
