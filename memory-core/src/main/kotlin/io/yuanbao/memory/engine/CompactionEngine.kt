@@ -162,7 +162,7 @@ internal class CompactionEngine(
         db.episodeDao().upsert(episode.toEntity())
         db.interactionDao().let { dao ->
             pending.map { it.id }.chunked(config.compaction.idChunkSize).forEach { chunk ->
-                dao.markCompacted(chunk, episode.id)
+                dao.markCompacted(ns, chunk, episode.id)
             }
         }
 

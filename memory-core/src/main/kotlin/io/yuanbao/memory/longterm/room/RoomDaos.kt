@@ -30,14 +30,11 @@ interface InteractionDao {
     @Query("SELECT COALESCE(SUM(tokenEstimate), 0) FROM interactions WHERE scope = :scope AND compacted = 0")
     suspend fun uncompactedTokens(scope: String): Int
 
-    @Query("UPDATE interactions SET compacted = 1, episodeId = :episodeId WHERE id IN (:ids)")
-    suspend fun markCompacted(ids: List<String>, episodeId: String)
+    @Query("UPDATE interactions SET compacted = 1, episodeId = :episodeId WHERE scope = :scope AND id IN (:ids)")
+    suspend fun markCompacted(scope: String, ids: List<String>, episodeId: String)
 
     @Query("SELECT * FROM interactions WHERE scope = :scope ORDER BY timestampMillis DESC LIMIT :limit")
     suspend fun recent(scope: String, limit: Int): List<InteractionEntity>
-
-    @Query("SELECT * FROM interactions WHERE id IN (:ids)")
-    suspend fun byIds(ids: List<String>): List<InteractionEntity>
 
     @Query(
         "SELECT * FROM interactions WHERE scope = :scope AND sessionId = :sessionId " +
@@ -78,8 +75,9 @@ interface FactDao {
     @Query("SELECT * FROM facts WHERE scope = :scope ORDER BY salience DESC, updatedAtMillis DESC LIMIT :limit")
     suspend fun topSalient(scope: String, limit: Int): List<FactEntity>
 
-    @Query("DELETE FROM facts WHERE id IN (:ids)")
-    suspend fun deleteByIds(ids: List<String>)
+    /** 带 scope 条件：宿主传入其它 scope 的 factId 时必须是 no-op，而不是误删别人的数据。 */
+    @Query("DELETE FROM facts WHERE scope = :scope AND id IN (:ids)")
+    suspend fun deleteByIds(scope: String, ids: List<String>)
 
     @Query("DELETE FROM facts WHERE scope = :scope")
     suspend fun deleteScope(scope: String)

@@ -41,9 +41,9 @@ internal class EventLogStore(
     suspend fun recent(scopeNamespace: String, limit: Int): List<Interaction> =
         db.interactionDao().recent(scopeNamespace, limit).map { it.toModel() }
 
-    suspend fun markCompacted(ids: List<String>, episodeId: String) {
+    suspend fun markCompacted(scopeNamespace: String, ids: List<String>, episodeId: String) {
         ids.chunked(compaction.idChunkSize).forEach { chunk ->
-            db.interactionDao().markCompacted(chunk, episodeId)
+            db.interactionDao().markCompacted(scopeNamespace, chunk, episodeId)
         }
     }
 

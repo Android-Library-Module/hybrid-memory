@@ -25,7 +25,7 @@ internal class LongTermStore(
     suspend fun deleteFacts(ids: List<String>, scope: MemoryScope) {
         if (ids.isEmpty()) return
         ids.chunked(compaction.idChunkSize).forEach { chunk ->
-            db.factDao().deleteByIds(chunk)
+            db.factDao().deleteByIds(scope.namespace, chunk)
             runCatching { index.removeFacts(chunk, scope) }
         }
     }

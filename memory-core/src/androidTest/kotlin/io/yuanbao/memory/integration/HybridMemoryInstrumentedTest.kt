@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,9 +64,9 @@ class HybridMemoryInstrumentedTest {
 
     private fun newMemory(): HybridMemory = HybridMemory.create(context) { config = config() }
 
-    private fun turn(i: Int, text: String) = Interaction(
-        id = "it_${suffix}_$i",
-        scope = scope,
+    private fun turn(i: Int, text: String, inScope: MemoryScope = scope) = Interaction(
+        id = "it_${suffix}_${inScope.namespace.takeLast(6)}_$i",
+        scope = inScope,
         sessionId = "sess_$suffix",
         role = Role.USER,
         text = text,
@@ -286,6 +287,75 @@ class HybridMemoryInstrumentedTest {
             val docs = after.indexDocumentCount
             assertTrue("索引文档数应可查询（null 说明查询失败）", docs != null)
             assertEquals("索引文档数应与事实数一致（漂移=漏写/漏删）", after.facts, docs)
+        }
+    }
+
+    @Test
+    fun scopesAreIsolatedAcrossUsersAndApps() {
+        runBlocking {
+            val otherUser = MemoryScope("hm_test_app", "u2")
+            val otherApp = MemoryScope("hm_test_app2", "u1")
+
+            memory.record(turn(0, "请记住我喜欢深色模式，别再问我主题"))
+            memory.compactNow(scope, force = true)
+
+            assertTrue("u2 不应看到 u1 的事实", memory.recall("深色模式", otherUser).hits.isEmpty())
+            assertFalse(memory.recall("深色模式", otherUser).packedContext.contains("深色模式"))
+            assertTrue("换 app 同 userId 也不应串",
+                memory.recall("深色模式", otherApp).hits.isEmpty())
+            assertEquals(0, memory.stats(otherUser).facts)
+
+            // A 的压缩不得消耗 B 的待压缩队列
+            memory.record(turn(0, "请记住我偏好英文界面", inScope = otherUser))
+            memory.compactNow(scope, force = true)
+            assertEquals("A 压缩不应动 B 的 pending", 1,
+                memory.stats(otherUser).uncompactedInteractions)
+
+            memory.compactNow(otherUser, force = true)
+            assertTrue(memory.recall("英文界面", otherUser).hits.isNotEmpty())
+            assertEquals("B 索引文档数应与 B 事实数一致",
+                memory.stats(otherUser).facts, memory.stats(otherUser).indexDocumentCount)
+            assertTrue("A 不应看到 B 的事实", memory.recall("英文界面", scope).hits.isEmpty())
+
+            // forgetAll 只清自己
+            assertTrue(memory.stats(scope).facts >= 1)
+            memory.forgetAll(scope)
+            assertEquals(0, memory.stats(scope).facts)
+            assertTrue("清 A 不应动 B", memory.stats(otherUser).facts >= 1)
+            assertTrue(memory.recall("英文界面", otherUser).hits.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun forgetWithForeignScopeIsNoop() {
+        runBlocking {
+            val otherUser = MemoryScope("hm_test_app", "u2")
+            val now = System.currentTimeMillis()
+            val factB = Fact(
+                id = "f_${suffix}_b",
+                scope = otherUser,
+                key = "preference:theme",
+                statement = "用户偏好浅色模式",
+                kind = FactKind.PREFERENCE,
+                confidence = 0.9,
+                salience = 0.6,
+                createdAtMillis = now,
+                updatedAtMillis = now,
+                lastAccessedAtMillis = now,
+                accessCount = 0,
+                evidenceIds = emptyList()
+            )
+            memory.putFacts(listOf(factB))
+            assertEquals(1, memory.stats(otherUser).indexDocumentCount)
+
+            // 用 A 的 scope 去删 B 的 factId：必须是 no-op（旧实现会把 B 的 Room 行删掉、索引留着）
+            memory.forget(scope, factB.id)
+            assertTrue("跨 scope forget 不得删除 B 的事实", memory.loadFact(otherUser, factB.id) != null)
+            assertEquals("B 的索引文档不应受影响", 1, memory.stats(otherUser).indexDocumentCount)
+
+            memory.forget(otherUser, factB.id)
+            assertNull(memory.loadFact(otherUser, factB.id))
+            assertEquals(0, memory.stats(otherUser).indexDocumentCount)
         }
     }
 }
