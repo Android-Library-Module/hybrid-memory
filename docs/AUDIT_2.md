@@ -175,3 +175,24 @@ Room 每个 `@Query` 都带 `scope = :scope`，`SlidingWindow` 按 namespace 分
 - 该用例默认配置要求 2 次成功轨迹才蒸馏 SOP，只跑 1 次 → 显式 `LearningConfig(minSuccessfulTrajectoriesForSop = 1)`。
 
 结果：`memory-core` 10/10 + `memory-adk` 5/5 同一模拟器通道通过；instrumented 工作流改为两个模块一起跑并上传双方报告。
+
+## 12. 第七轮：语义召回分支（FakeEmbedder）
+
+此前所有用例都在「无 embedder」的词法路径上跑，`semanticSearch` 分支从未执行。新增
+`SemanticRecallInstrumentedTest`（memory-core，2 例），用确定性字符二元组哈希向量（64 维、L2 归一化）把分支跑通：
+
+1. `semanticBranchIsExercisedOrExplicitlyDegraded`：带 embedder 写入 → 断言 `embedder` 被调用 →
+   `recall` 命中理由含 `semantic`；若设备不支持 embedding feature，则断言 `semanticDegraded == true`、
+   `semanticEnabled == false`，但词法/Room 兜底仍能召回（不允许静默假装在工作）。
+2. `droppingEmbedderChangesSchemaPathWithoutCrashing`：同一 DB 名换无 embedder 实例 → 不触达该 embedder、语义不可用、仍可召回。
+
+实测结果：**API 34 模拟器的 AppSearch local-storage 支持 embedding feature**（`semanticIndexAvailable == true`、
+embedder 被调用、`semanticEnabled == true`），向量写入与 `semanticSearch` 整条链路在真机环境跑通。
+
+两个真发现：
+
+- **`semanticEnabled=true` 只代表「语义检索调用成功」，不代表有命中**。第一版用例断言「理由含 semantic」时
+  拿到的是 `[lexical]`：short query（4 字）对长文档的哈希向量余弦低于默认阈值 0.6，语义 0 命中后回落到词法。
+  这不是 bug，但说明：调优阈值必须用宿主真实 on-device embedder，测试里把阈值降到 0.1 并用完整陈述做 query 才测得到语义命中。
+- **schema 与 embedder 的实例生命周期绑定**：同一个索引库，带/不带 embedder 会走不同 schema 路径（embedding 属性有/无），
+  所以换 embedder 配置时索引要么重建要么 forceOverride + Room 回灌；两者的行为已由用例锁住。
