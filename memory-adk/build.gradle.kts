@@ -39,8 +39,17 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.core)
-    androidTestImplementation("com.google.adk:google-adk:$adkVersion")
-    androidTestImplementation("com.google.genai:google-genai:$genaiVersion")
+    // google-adk 的传递依赖是整套云栈（bigquery / arrow / docker-java / mcp …），
+    // 塞进测试 APK 会重复类 + 体积爆炸；这里只要 Session/Event/MemoryEntry 真正用到的运行时：
+    // 非传递地拿 adk/genai 本体，Jackson 与 Guava/RxJava 显式给。
+    androidTestImplementation("com.google.adk:google-adk:$adkVersion") { isTransitive = false }
+    androidTestImplementation("com.google.genai:google-genai:$genaiVersion") { isTransitive = false }
+    androidTestImplementation("com.fasterxml.jackson.core:jackson-databind:2.20.2")
+    androidTestImplementation("com.fasterxml.jackson.core:jackson-annotations:2.20")
+    androidTestImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.20.2")
+    androidTestImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.20.2")
+    androidTestImplementation("com.google.auto.value:auto-value-annotations:1.11.1")
+    androidTestImplementation("org.jspecify:jspecify:1.0.0")
     androidTestImplementation(libs.rxjava)
     androidTestImplementation(libs.guava)
 }
