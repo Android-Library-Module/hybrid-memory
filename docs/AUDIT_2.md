@@ -153,3 +153,25 @@ Room 每个 `@Query` 都带 `scope = :scope`，`SlidingWindow` 按 namespace 分
 
 > 说明：`deleteByIds` 的跨 scope 删除是**读 SQL 推断**出来的，旧代码没有在模拟器上跑过这个用例直接证明它失败；
 > 修复后的行为由用例锁住。
+
+## 11. 第六轮：ADK 适配层端到端插桩（memory-adk）
+
+`AdkHybridMemoryService` 是宿主接入时唯一直接碰的类，此前只有编译与 JVM mapper 覆盖。新增
+`memory-adk` 的 5 个插桩用例（API 34 模拟器）：
+
+1. `addSessionToMemoryStoresToolEventsAndSearchHits`：session 3 个事件（含只带 `functionCall`、没有 text 的工具事件）
+   全部落 L4（`rawInteractions == 3`），达到 `minInteractions` 自动压缩，随后 `searchMemory("深色模式")` 有命中。
+2. `searchMemoryFallsBackToAlwaysOnIndexWhenNoHits`：空 scope 查询 → 兜底 1 条 `L1 INDEX`。
+3. `addFactIsImmediatelySearchable`：`addFact` 后 `searchMemory` 立刻能召回。
+4. `addEventsToMemoryRejectsForeignScope`：scope 不匹配抛异常且不落行。
+5. `learnFromSessionDistillsSopFromToolEvidence`：带工具事件 + `verified=true` 的 session → 蒸馏出 `SOP`。
+
+构建侧踩的坑（非代码 bug）：
+
+- **ADK 1.4.0 的传递依赖是整套云栈**（google-cloud-speech/aiplatform/bigquery、arrow、docker-java、mcp、okhttp 双 artifact…）。
+  直接加进 `androidTestImplementation` 会 `Duplicate class`（okhttp-jvm vs okhttp-android、commons-logging vs jcl-over-slf4j、
+  javax vs jakarta annotation）。改为**非传递**拿 `google-adk` / `google-genai` 本体 + 显式 Jackson(databind/annotations/jdk8/jsr310)、
+  AutoValue annotations、jspecify、Guava、RxJava。`Session` 继承 `JsonBaseModel` 静态初始化 ObjectMapper，所以 Jackson 必须显式给。
+- 该用例默认配置要求 2 次成功轨迹才蒸馏 SOP，只跑 1 次 → 显式 `LearningConfig(minSuccessfulTrajectoriesForSop = 1)`。
+
+结果：`memory-core` 10/10 + `memory-adk` 5/5 同一模拟器通道通过；instrumented 工作流改为两个模块一起跑并上传双方报告。
