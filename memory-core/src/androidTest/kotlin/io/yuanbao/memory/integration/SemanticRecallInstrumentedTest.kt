@@ -74,7 +74,13 @@ class SemanticRecallInstrumentedTest {
                 databaseName = dbName,
                 appSearchDatabaseName = indexName,
                 compaction = CompactionConfig(minInteractions = 8, rawTokenThreshold = 100_000),
-                retrieval = RetrievalConfig(topK = 5, salientFallbackCount = 0)
+                // 哈希向量对「短 query vs 长文档」的余弦偏低，阈值降到 0.1 才测得到语义命中本身；
+                // 阈值的业务标定只能在真实 on-device embedder 上做。
+                retrieval = RetrievalConfig(
+                    topK = 5,
+                    salientFallbackCount = 0,
+                    semanticThreshold = 0.1
+                )
             )
         }
     }
@@ -110,7 +116,7 @@ class SemanticRecallInstrumentedTest {
             if (stats.semanticIndexAvailable) {
                 assertTrue("语义可用时写入索引必须调用 embedder", embedder.embedCalls.get() > 0)
 
-                val bundle = memory.recall("深色模式", scope)
+                val bundle = memory.recall("请记住我喜欢深色模式，别再问我主题", scope)
                 assertTrue("语义召回应开启", bundle.semanticEnabled)
                 assertTrue("召回命中应存在", bundle.hits.isNotEmpty())
                 assertTrue(
