@@ -131,3 +131,25 @@
 compact 后 → pending 归零、`indexDocumentCount == facts`（本轮实测 8/8 通过，说明 put/remove 链路没漂移）。
 
 `documentCount` 用空 query 翻页统计，最多 5000 条；放在 `stats()` 里而不是热路径，宿主按需调用即可。
+
+## 10. 第五轮：多 scope 隔离（跨用户 / 跨 app）
+
+先审计了所有查询点，结论是**读路径干净**（`AppSearchIndex` 每条 search/remove 都有 `addFilterNamespaces`，
+Room 每个 `@Query` 都带 `scope = :scope`，`SlidingWindow` 按 namespace 分桶），但发现 3 处写路径没带 scope：
+
+| 位置 | 旧 SQL | 后果 |
+|---|---|---|
+| `FactDao.deleteByIds(ids)` | `DELETE FROM facts WHERE id IN (:ids)` | `forget(scopeA, factB)` 会删掉 B 的 Room 行，但索引只在 A 的 namespace 里删 → B 变成「索引有、Room 无」的幽灵文档，且数据已丢 |
+| `InteractionDao.markCompacted(ids, episodeId)` | `UPDATE … WHERE id IN (:ids)` | 同上类风险（id 是哈希，实际难撞，但语义上无权跨 scope） |
+| `InteractionDao.byIds(ids)` | 无 scope 且**无人调用** | 死代码 + 无 scope 过滤，直接删掉 |
+
+修法：三条 SQL 全部加 `scope = :scope` 条件，调用点传 `scope.namespace`（`LongTermStore` / `CompactionEngine` / `EventLogStore`）。
+
+插桩新增 2 例（合计 10/10）：
+
+1. `scopesAreIsolatedAcrossUsersAndApps`：u1 的事实对 u2、以及「换 app 同 userId」都不可见；A 压缩不消耗 B 的 pending；
+   B 的 `indexDocumentCount == facts`；`forgetAll(A)` 后 B 仍可召回。
+2. `forgetWithForeignScopeIsNoop`：用 A 的 scope 去 `forget` B 的 factId → B 的 Room 行与索引文档都还在；之后用正确 scope 删才生效。
+
+> 说明：`deleteByIds` 的跨 scope 删除是**读 SQL 推断**出来的，旧代码没有在模拟器上跑过这个用例直接证明它失败；
+> 修复后的行为由用例锁住。
