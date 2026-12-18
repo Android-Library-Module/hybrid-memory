@@ -57,7 +57,7 @@ jobs:
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
             -camera-back none -camera-front none
-          script: gradle :memory-core:connectedDebugAndroidTest --stacktrace --no-daemon
+          script: gradle :memory-core:connectedDebugAndroidTest :memory-adk:connectedDebugAndroidTest --stacktrace --no-daemon
 
       - name: Upload instrumented reports
         if: always()
@@ -67,4 +67,6 @@ jobs:
           path: |
             memory-core/build/reports/androidTests/**
             memory-core/build/outputs/androidTest-results/**
+            memory-adk/build/reports/androidTests/**
+            memory-adk/build/outputs/androidTest-results/**
           if-no-files-found: ignore

@@ -9,6 +9,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -32,4 +33,14 @@ dependencies {
     compileOnly("com.google.genai:google-genai:$genaiVersion")
     compileOnly(libs.rxjava)
     compileOnly(libs.guava)
+
+    // 插桩测试需要真实运行时：ADK / genai / RxJava / Guava 在测试 APK 里必须是 implementation。
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation("com.google.adk:google-adk:$adkVersion")
+    androidTestImplementation("com.google.genai:google-genai:$genaiVersion")
+    androidTestImplementation(libs.rxjava)
+    androidTestImplementation(libs.guava)
 }
